@@ -1,77 +1,86 @@
-import 'dart:io';
+
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 
-void main() => runApp(const AnimalToonApp());
+void main() => runApp(const AnimalToonStudio());
 
-class AnimalToonApp extends StatelessWidget {
-  const AnimalToonApp({super.key});
+class AnimalToonStudio extends StatelessWidget {
+  const AnimalToonStudio({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Animal Toon Studio',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF7357D9)),
-        useMaterial3: true,
-      ),
-      home: const EditorPage(),
+      theme: ThemeData.dark(),
+      home: const AnimationScreen(),
     );
   }
 }
 
-class EditorPage extends StatefulWidget {
-  const EditorPage({super.key});
+class AnimationScreen extends StatefulWidget {
+  const AnimationScreen({super.key});
 
   @override
-  State<EditorPage> createState() => _EditorPageState();
+  State<AnimationScreen> createState() => _AnimationScreenState();
 }
 
-class _EditorPageState extends State<EditorPage> {
-  File? _character;
-  final List<Offset> _joints = [];
-  double _frame = 0;
-  bool _showRig = true;
-  String _tool = 'Select';
+class _AnimationScreenState extends State<AnimationScreen>
+    with SingleTickerProviderStateMixin {
+  late AnimationController controller;
+  String action = 'Idle';
+  double speed = 1;
 
-  Future<void> _importPng() async {
-    final picker = ImagePicker();
-    final file = await picker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 100,
+  @override
+  void initState() {
+    super.initState();
+    controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 700),
     );
-    if (file != null) {
-      setState(() {
-        _character = File(file.path);
-        _joints.clear();
+  }
+
+  void play(String name) {
+    setState(() => action = name);
+    controller.stop();
+    controller.duration =
+        Duration(milliseconds: (700 / speed).round());
+
+    if (['Walk', 'Run', 'Roar', 'Talk'].contains(name)) {
+      controller.repeat(reverse: true);
+    } else if (name == 'Jump') {
+      controller.forward(from: 0).then((_) {
+        if (mounted && action == 'Jump') controller.reverse();
       });
+    } else if (name == 'Sit') {
+      controller.forward();
+    } else {
+      controller.value = 0;
     }
   }
 
-  void _canvasTap(TapDownDetails details, Size size) {
-    if (_tool != 'Add bone') return;
-    final p = details.localPosition;
-    setState(() => _joints.add(Offset(p.dx / size.width, p.dy / size.height)));
+  void stop() {
+    controller.stop();
+    controller.value = 0;
+    setState(() => action = 'Idle');
   }
 
-  void _showExportInfo() {
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('MP4 export — coming in V1.5'),
-        content: const Text(
-          'This starter version supports PNG import, a character workspace, '
-          'bone-joint placement and a basic timeline. The next development '
-          'stage will add connected bones, inverse kinematics, keyframes '
-          'and MP4 rendering.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('OK'),
-          )
-        ],
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  Widget actionButton(String name, IconData icon) {
+    return ElevatedButton.icon(
+      onPressed: () => play(name),
+      icon: Icon(icon, size: 19),
+      label: Text(name),
+      style: ElevatedButton.styleFrom(
+        backgroundColor:
+            action == name ? Colors.orange : Colors.blueGrey,
+        foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(
+            horizontal: 12, vertical: 13),
       ),
     );
   }
@@ -80,222 +89,249 @@ class _EditorPageState extends State<EditorPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Animal Toon Studio'),
-        actions: [
-          IconButton(
-            tooltip: 'Export video',
-            onPressed: _showExportInfo,
-            icon: const Icon(Icons.video_file_outlined),
+        title: const Text('ANIMAL TOON STUDIO'),
+        centerTitle: true,
+        backgroundColor: Colors.deepOrange,
+      ),
+      body: Column(
+        children: [
+          const SizedBox(height: 12),
+          const Text('MY ANIMATION STUDIO',
+              style: TextStyle(
+                  fontSize: 20, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 5),
+          Text('Character: Lion | Action: $action'),
+          Expanded(
+            child: Container(
+              margin: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xffd8edff),
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: AnimatedBuilder(
+                animation: controller,
+                builder: (context, child) {
+                  return CustomPaint(
+                    painter: LionPainter(
+                      progress: controller.value,
+                      action: action,
+                    ),
+                    child: const SizedBox.expand(),
+                  );
+                },
+              ),
+            ),
           ),
+          const Text('CHOOSE ANIMATION',
+              style: TextStyle(
+                  fontSize: 17, fontWeight: FontWeight.bold)),
+          Padding(
+            padding: const EdgeInsets.all(10),
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                actionButton('Walk', Icons.directions_walk),
+                actionButton('Run', Icons.directions_run),
+                actionButton('Jump', Icons.arrow_upward),
+                actionButton('Sit', Icons.chair),
+                actionButton('Roar', Icons.volume_up),
+                actionButton('Talk', Icons.chat),
+                ElevatedButton.icon(
+                  onPressed: stop,
+                  icon: const Icon(Icons.stop),
+                  label: const Text('Stop'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.red,
+                    foregroundColor: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Text('Animation Speed'),
+          Slider(
+            value: speed,
+            min: 0.5,
+            max: 2,
+            divisions: 6,
+            label: '${speed.toStringAsFixed(1)}x',
+            onChanged: (value) {
+              setState(() => speed = value);
+              play(action);
+            },
+          ),
+          const SizedBox(height: 8),
         ],
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            Material(
-              color: Theme.of(context).colorScheme.surfaceContainerLow,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                child: Row(
-                  children: [
-                    _toolButton(Icons.image_outlined, 'Import', _importPng),
-                    _toolButton(Icons.near_me_outlined, 'Select',
-                        () => setState(() => _tool = 'Select')),
-                    _toolButton(Icons.account_tree_outlined, 'Add bone',
-                        () => setState(() => _tool = 'Add bone')),
-                    const Spacer(),
-                    IconButton(
-                      tooltip: 'Show/hide rig points',
-                      onPressed: () => setState(() => _showRig = !_showRig),
-                      icon: Icon(_showRig
-                          ? Icons.visibility
-                          : Icons.visibility_off),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final size = Size(
-                      constraints.maxWidth,
-                      constraints.maxHeight,
-                    );
-                    return GestureDetector(
-                      onTapDown: (d) => _canvasTap(d, size),
-                      child: Container(
-                        width: double.infinity,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE9ECF2),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: Colors.blueGrey.shade100),
-                        ),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            if (_character != null)
-                              Center(
-                                child: Image.file(
-                                  _character!,
-                                  fit: BoxFit.contain,
-                                  errorBuilder: (_, __, ___) => const Text(
-                                    'Could not load this image.',
-                                  ),
-                                ),
-                              )
-                            else
-                              const Center(
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(Icons.pets,
-                                        size: 58, color: Colors.blueGrey),
-                                    SizedBox(height: 12),
-                                    Text(
-                                      'Import a transparent PNG character',
-                                      style: TextStyle(
-                                        color: Colors.blueGrey,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                    SizedBox(height: 5),
-                                    Text(
-                                      'Choose Import to get started',
-                                      style: TextStyle(color: Colors.blueGrey),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            if (_showRig)
-                              CustomPaint(
-                                painter: JointPainter(_joints),
-                                size: Size.infinite,
-                              ),
-                            Positioned(
-                              left: 10,
-                              bottom: 10,
-                              child: Chip(
-                                label: Text('Tool: $_tool'),
-                                visualDensity: VisualDensity.compact,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Row(
-                children: [
-                  const Text('Timeline',
-                      style: TextStyle(fontWeight: FontWeight.bold)),
-                  const Spacer(),
-                  Text('${_frame.toStringAsFixed(0)} / 60 frames'),
-                ],
-              ),
-            ),
-            Slider(
-              value: _frame,
-              min: 0,
-              max: 60,
-              divisions: 60,
-              label: 'Frame ${_frame.toInt()}',
-              onChanged: (v) => setState(() => _frame = v),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => setState(() => _frame = 0),
-                      icon: const Icon(Icons.skip_previous),
-                      label: const Text('Start'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: _showExportInfo,
-                      icon: const Icon(Icons.play_arrow),
-                      label: const Text('Preview'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _showExportInfo,
-                      icon: const Icon(Icons.movie_creation_outlined),
-                      label: const Text('Export'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _toolButton(IconData icon, String label, VoidCallback onPressed) {
-    final selected = _tool == label;
-    return Padding(
-      padding: const EdgeInsets.only(right: 4),
-      child: TextButton.icon(
-        onPressed: onPressed,
-        icon: Icon(icon, size: 19),
-        label: Text(label),
-        style: TextButton.styleFrom(
-          backgroundColor:
-              selected ? Theme.of(context).colorScheme.secondaryContainer : null,
-          visualDensity: VisualDensity.compact,
-        ),
       ),
     );
   }
 }
 
-class JointPainter extends CustomPainter {
-  final List<Offset> joints;
-  JointPainter(this.joints);
+class LionPainter extends CustomPainter {
+  final double progress;
+  final String action;
+
+  LionPainter({required this.progress, required this.action});
 
   @override
   void paint(Canvas canvas, Size size) {
-    final line = Paint()
-      ..color = const Color(0xFFDB4B54)
-      ..strokeWidth = 2.5;
-    final point = Paint()
-      ..color = const Color(0xFFDB4B54)
-      ..style = PaintingStyle.fill;
+    final scale = math.min(size.width / 360, size.height / 300);
+    canvas.save();
+    canvas.translate(
+      (size.width - 360 * scale) / 2,
+      (size.height - 300 * scale) / 2,
+    );
+    canvas.scale(scale);
 
-    for (var i = 0; i < joints.length; i++) {
-      final p = Offset(joints[i].dx * size.width, joints[i].dy * size.height);
-      if (i > 0) {
-        final prev =
-            Offset(joints[i - 1].dx * size.width, joints[i - 1].dy * size.height);
-        canvas.drawLine(prev, p, line);
-      }
-      canvas.drawCircle(p, 6, point);
+    final ground = Paint()..color = const Color(0xff83bd73);
+    canvas.drawOval(
+      Rect.fromCenter(
+          center: const Offset(180, 260),
+          width: 250,
+          height: 20),
+      ground,
+    );
+
+    final bounce = action == 'Jump'
+        ? -65 * math.sin(progress * math.pi)
+        : 0.0;
+
+    final bob = (action == 'Walk' || action == 'Run')
+        ? math.sin(progress * math.pi * 2) *
+            (action == 'Run' ? 12 : 5)
+        : 0.0;
+
+    canvas.translate(0, bounce + bob);
+
+    final orange = Paint()..color = const Color(0xffffa629);
+    final darkOrange = Paint()..color = const Color(0xffd96c16);
+    final brown = Paint()..color = const Color(0xff78421e);
+    final black = Paint()..color = Colors.black;
+    final cream = Paint()..color = const Color(0xffffe0a3);
+    final white = Paint()..color = Colors.white;
+
+    // Tail
+    final tail = Path()
+      ..moveTo(90, 160)
+      ..cubicTo(45, 140, 60, 90, 38, 100);
+    canvas.drawPath(
+      tail,
+      Paint()
+        ..color = const Color(0xffffa629)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 10
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawCircle(const Offset(36, 99), 10, brown);
+
+    // Body
+    canvas.drawOval(
+      Rect.fromCenter(
+          center: const Offset(165, 165),
+          width: 155,
+          height: 90),
+      orange,
+    );
+
+    // Legs
+    final legSwing = (action == 'Walk' || action == 'Run')
+        ? math.sin(progress * math.pi * 2) * 17
+        : 0.0;
+
+    void leg(double x, double y, double swing) {
+      canvas.save();
+      canvas.translate(x, y);
+      canvas.rotate(swing * math.pi / 180);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(-10, 0, 21, 65),
+          const Radius.circular(10),
+        ),
+        orange,
+      );
+      canvas.drawOval(
+          const Rect.fromLTWH(-13, 53, 28, 15), brown);
+      canvas.restore();
+    }
+
+    leg(120, 185, legSwing);
+    leg(165, 185, -legSwing);
+    leg(205, 185, -legSwing);
+    leg(220, 185, legSwing);
+
+    // Mane
+    canvas.drawCircle(const Offset(250, 110), 67, darkOrange);
+    for (int i = 0; i < 12; i++) {
+      final angle = i * math.pi / 6;
       canvas.drawCircle(
-        p,
-        9,
-        Paint()
-          ..color = Colors.white
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5,
+        Offset(250 + 64 * math.cos(angle),
+            110 + 64 * math.sin(angle)),
+        14,
+        darkOrange,
       );
     }
+
+    // Face
+    canvas.drawCircle(const Offset(250, 110), 48, orange);
+
+    // Ears
+    canvas.drawCircle(const Offset(215, 73), 14, orange);
+    canvas.drawCircle(const Offset(285, 73), 14, orange);
+    canvas.drawCircle(const Offset(215, 73), 7, brown);
+    canvas.drawCircle(const Offset(285, 73), 7, brown);
+
+    // Eyes
+    canvas.drawCircle(const Offset(233, 103), 6, white);
+    canvas.drawCircle(const Offset(267, 103), 6, white);
+    canvas.drawCircle(const Offset(235, 104), 3, black);
+    canvas.drawCircle(const Offset(269, 104), 3, black);
+
+    // Muzzle
+    canvas.drawOval(
+      Rect.fromCenter(
+          center: const Offset(250, 131),
+          width: 47,
+          height: 30),
+      cream,
+    );
+    canvas.drawCircle(const Offset(250, 122), 7, brown);
+
+    // Animated mouth
+    double mouthOpen = 0;
+    if (action == 'Talk') {
+      mouthOpen = 7 + 13 * progress;
+    } else if (action == 'Roar') {
+      mouthOpen = 10 + 20 * progress;
+    }
+
+    if (mouthOpen > 0) {
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: const Offset(250, 141),
+          width: 23,
+          height: mouthOpen,
+        ),
+        black,
+      );
+    } else {
+      canvas.drawPath(
+        Path()
+          ..moveTo(238, 137)
+          ..quadraticBezierTo(250, 149, 262, 137),
+        Paint()
+          ..color = Colors.black
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3,
+      );
+    }
+
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant JointPainter oldDelegate) =>
-      oldDelegate.joints != joints;
+  bool shouldRepaint(covariant LionPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.action != action;
 }
